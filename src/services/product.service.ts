@@ -540,6 +540,11 @@ function mapProduct(node: any): Product {
   };
 }
 
+const hasLiveWordPress = (): boolean => {
+  const url = process.env.WORDPRESS_GRAPHQL_URL;
+  return Boolean(url && !url.includes('cms.example.com'));
+};
+
 export class ProductService {
   /**
    * Fetches a paginated list of products.
@@ -561,32 +566,34 @@ export class ProductService {
   }> {
     const { first = 12, after, where, categorySlug, search } = params;
 
-    try {
-      const client = getApolloClient();
-      const { data, error } = await client.query<any>({
-        query: GET_PRODUCTS,
-        variables: { first, after, where },
-        context: {
-          fetchOptions: {
-            next: {
-              revalidate: 3600,
-              tags: ['products'],
+    if (hasLiveWordPress()) {
+      try {
+        const client = getApolloClient();
+        const { data, error } = await client.query<any>({
+          query: GET_PRODUCTS,
+          variables: { first, after, where },
+          context: {
+            fetchOptions: {
+              next: {
+                revalidate: 3600,
+                tags: ['products'],
+              },
             },
           },
-        },
-      });
+        });
 
-      if (!error && data?.products?.nodes?.length > 0) {
-        const productsNodes = data.products.nodes;
-        const products = productsNodes.map((node: any) => mapProduct(node));
-        return {
-          products,
-          hasNextPage: data.products.pageInfo?.hasNextPage || false,
-          endCursor: data.products.pageInfo?.endCursor || null,
-        };
+        if (!error && data?.products?.nodes?.length > 0) {
+          const productsNodes = data.products.nodes;
+          const products = productsNodes.map((node: any) => mapProduct(node));
+          return {
+            products,
+            hasNextPage: data.products.pageInfo?.hasNextPage || false,
+            endCursor: data.products.pageInfo?.endCursor || null,
+          };
+        }
+      } catch {
+        // Continue to fallback
       }
-    } catch {
-      // Continue to fallback
     }
 
     // Filter fallback catalog
@@ -628,27 +635,29 @@ export class ProductService {
   ): Promise<{ product: Product | null; seo: SEOData | null }> {
     if (!slug) return { product: null, seo: null };
 
-    try {
-      const client = getApolloClient();
-      const { data, error } = await client.query<any>({
-        query: GET_PRODUCT_BY_SLUG,
-        variables: { slug },
-        context: {
-          fetchOptions: {
-            next: {
-              revalidate,
-              tags: [`product-${slug}`],
+    if (hasLiveWordPress()) {
+      try {
+        const client = getApolloClient();
+        const { data, error } = await client.query<any>({
+          query: GET_PRODUCT_BY_SLUG,
+          variables: { slug },
+          context: {
+            fetchOptions: {
+              next: {
+                revalidate,
+                tags: [`product-${slug}`],
+              },
             },
           },
-        },
-      });
+        });
 
-      if (!error && data?.product) {
-        const product = mapProduct(data.product);
-        return { product, seo: data.product.seo || null };
+        if (!error && data?.product) {
+          const product = mapProduct(data.product);
+          return { product, seo: data.product.seo || null };
+        }
+      } catch {
+        // Continue to fallback
       }
-    } catch {
-      // Continue to fallback
     }
 
     // Match in fallback items

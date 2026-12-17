@@ -8,6 +8,13 @@ export async function POST(req: NextRequest) {
     const secret = searchParams.get('secret');
 
     // 1. Verify Secret Token
+    if (!env.REVALIDATION_SECRET) {
+      return NextResponse.json(
+        { message: 'Revalidation is not configured on this server' },
+        { status: 503 }
+      );
+    }
+
     if (!secret || secret !== env.REVALIDATION_SECRET) {
       return NextResponse.json(
         { message: 'Invalid or missing revalidation token' },
